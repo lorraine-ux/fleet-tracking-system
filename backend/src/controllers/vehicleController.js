@@ -2,7 +2,7 @@ const vehicleService = require('../services/vehicleService');
 
 exports.list = async (req, res) => {
   try {
-    const rows = await vehicleService.list();
+    const rows = await vehicleService.list(req.user.id);
     res.json(rows);
   } catch (e) {
     res.status(500).json({ message: 'Error fetching vehicles' });
@@ -15,7 +15,7 @@ exports.create = async (req, res) => {
     if (!name || !plate) {
       return res.status(400).json({ message: 'Name and plate are required' });
     }
-    const vehicle = await vehicleService.create({ name, plate });
+    const vehicle = await vehicleService.create({ name, plate, userId: req.user.id });
     res.status(201).json(vehicle);
   } catch (e) {
     if (e.code === '23505') {

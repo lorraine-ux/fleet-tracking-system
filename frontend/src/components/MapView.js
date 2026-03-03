@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { MapContainer, TileLayer, Marker, Polyline } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Polyline, Tooltip } from 'react-leaflet';
 import axios from 'axios';
 import L from 'leaflet';
 
@@ -90,16 +90,28 @@ export default function MapView({ user, onLogout }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (editing) {
-      await axios.put(`/api/vehicles/${editing.id}`, form);
-    } else {
-      await axios.post('/api/vehicles', form);
-    }
-    setForm({ name: '', plate: '' });
-    setEditing(null);
-    const updatedVehicles = await loadVehicles();
-    if (updatedVehicles) {
-      await loadPositions(updatedVehicles);
+    try {
+      const res = await (editing
+        ? axios.put(`/api/vehicles/${editing.id}`, form)
+        : axios.post('/api/vehicles', form));
+
+      const savedVehicle = res.data;
+      setForm({ name: '', plate: '' });
+      setEditing(null);
+
+      const updatedVehicles = await loadVehicles();
+      if (updatedVehicles) {
+        // Sélectionner le véhicule qu'on vient de créer/modifier
+        const current = updatedVehicles.find(v => v.plate === savedVehicle.plate);
+        if (current) setSelectedVehicle(current);
+        await loadPositions(updatedVehicles);
+      }
+    } catch (err) {
+      if (err.response && err.response.status === 409) {
+        alert("Cette plaque d'immatriculation existe déjà !");
+      } else {
+        alert("Erreur lors de l'enregistrement du véhicule");
+      }
     }
   };
 
@@ -110,11 +122,9 @@ export default function MapView({ user, onLogout }) {
       return;
     }
 
-    // On prend le dernier point connu et on ajoute un petit décalage,
-    // ou on retombe sur la zone d'Abidjan si pas d’historique.
     const hist = positions[selectedVehicle.id] || [];
-    let baseLat = 5.6;
-    let baseLon = -4.0;
+    let baseLat = 5.36;
+    let baseLon = -4.01;
     if (hist.length > 0) {
       const last = hist[hist.length - 1];
       baseLat = last.latitude;
@@ -130,10 +140,8 @@ export default function MapView({ user, onLogout }) {
         latitude,
         longitude
       });
-      const updatedVehicles = await loadVehicles();
-      if (updatedVehicles) {
-        await loadPositions(updatedVehicles);
-      }
+      console.log("Simulation point added for", selectedVehicle.plate);
+      await loadPositions(vehicles);
     } catch (e) {
       console.error(e);
       alert("Erreur lors de la simulation de position");
@@ -177,7 +185,7 @@ export default function MapView({ user, onLogout }) {
         background: 'white', padding: '10px', borderRadius: '4px',
         maxHeight: '90vh', overflowY: 'auto'
       }}>
-        <h3>Véhicules</h3>
+        <h3>Ma Flotte Personnelle</h3>
         <form onSubmit={handleSubmit} style={{ marginBottom: '10px' }}>
           <input
             placeholder="Nom"
@@ -274,8 +282,12 @@ export default function MapView({ user, onLogout }) {
           const last = coords[coords.length - 1];
           return (
             <React.Fragment key={v.id}>
-              {last && <Marker position={last} />}
-              {coords.length > 1 && <Polyline positions={coords} />}
+              {last && (
+                <Marker position={last} key={`${v.id}-${hist.length}`}>
+                  <Tooltip permanent direction="top">{v.plate}</Tooltip>
+                </Marker>
+              )}
+              {coords.length > 1 && <Polyline positions={coords} color="blue" weight={4} opacity={0.6} />}
             </React.Fragment>
           );
         })}

@@ -7,9 +7,9 @@ function checkDb() {
   }
 }
 
-exports.list = async () => {
+exports.list = async (userId) => {
   checkDb();
-  const res = await db.query('SELECT * FROM vehicles');
+  const res = await db.query('SELECT * FROM vehicles WHERE user_id = $1', [userId]);
   return res.rows;
 };
 
@@ -18,20 +18,28 @@ exports.getById = async (id) => {
   return res.rows[0];
 };
 
-exports.create = async ({ name, plate }) => {
+exports.create = async ({ name, plate, userId }) => {
   if (!name || !plate) {
     throw new Error('INVALID_DATA');
   }
   const res = await db.query(
-    'INSERT INTO vehicles(name, plate) VALUES($1, $2) RETURNING *',
-    [name, plate]
+    'INSERT INTO vehicles(name, plate, user_id) VALUES($1, $2, $3) RETURNING *',
+    [name, plate, userId]
   );
   const vehicle = res.rows[0];
 
-  // Automatiquement ajouter une position initiale réaliste en Côte d'Ivoire
-  // On utilise une zone plus au nord (Lat > 5.6) pour être sûr d'être sur la terre ferme
-  const lat = 5.6 + Math.random() * 2.0; // Entre 5.6 et 7.6 (Zone Abidjan-Bouaké)
-  const lon = -5.5 + Math.random() * 2.0; // Entre -5.5 et -3.5 (Centre-Est)
+  // Liste de villes réalistes en Côte d'Ivoire pour l'initialisation
+  const cities = [
+    { name: 'Abidjan', lat: 5.36, lon: -4.01 },
+    { name: 'San Pedro', lat: 4.75, lon: -6.64 },
+    { name: 'Bouaké', lat: 7.69, lon: -5.03 },
+    { name: 'Yamoussoukro', lat: 6.81, lon: -5.28 },
+    { name: 'Gagnoa', lat: 6.13, lon: -5.94 }
+  ];
+
+  const city = cities[Math.floor(Math.random() * cities.length)];
+  const lat = city.lat + (Math.random() - 0.5) * 0.01; // Petit décalage pour ne pas avoir 10 camions au même pixel
+  const lon = city.lon + (Math.random() - 0.5) * 0.01;
 
   await positionService.record({
     vehicleId: vehicle.id,
